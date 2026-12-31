@@ -20,6 +20,7 @@ const MOD = {
   financeiro: { n: 'Financeiro', k: /financ|cobr|pag|boleto|fatur|dinheiro|mensalid|comiss|inadimpl|tesour|caixa|nota/, h: () => bars([40, 58, 46, 72, 64, 90], 5) + li('Em aberto', 'Cobrar', '', 'Cobrança enviada') },
   rota: { n: 'Rota do dia', w: 'w', k: /rota|casa|domicil|mapa|visita|combust|desloc|entrega|home care/, h: () => '<svg viewBox="0 0 400 90" style="width:100%;height:90px" aria-hidden="true"><path d="M20 70C90 70 90 20 160 22S240 74 300 60 360 24 384 22" fill="none" stroke="#13130f" stroke-width="3" stroke-dasharray="7 7"/><circle cx="20" cy="70" r="9" fill="#13130f"/><circle cx="160" cy="22" r="9" fill="#13130f"/><circle cx="300" cy="60" r="12" style="fill:var(--a)"/><circle cx="384" cy="22" r="9" fill="#fff" stroke="#13130f" stroke-width="3"/></svg>' + li('Próxima parada, 10:30', 'Estou na porta', '', 'Local salvo') },
   cadastro: { n: 'Entrada on-line', k: /filia|cadastr|ficha|papel|associ|inscri|carteir|matricul|client/, h: s => li('Ficha completa', 'Aprovar', '', 'Aprovado') + li(`Cartão do ${PW[s]}`, 'Gerar QR', '', 'QR criado') },
+  clube: { n: 'Clube de descontos', k: /desconto|clube|cupom|parceir|vantage|benefici/, h: () => li('Farmácia', 'Ver cupom', '', 'Copiado') + li('Academia', 'Mostrar cartão', '', 'No caixa') },
   votacao: { n: 'Assembleia', k: /vota|assembl|eleic|plenari|enquete/, h: () => '<div class="n" data-c="39">39</div><span>votos sim, de 60 pessoas</span>' + li('Seu voto', 'Votar sim', '', 'Registrado') },
   equipe: { n: 'Equipe e acessos', k: /equipe|funcionari|profission|acesso|permiss|recep|coorden/, h: () => li('Recepção', 'Só agenda', '', 'Agenda e cadastro') + li('Profissional', 'O que é seu', 'on') + li('Direção', 'Tudo', 'on') },
   site: { n: 'Site e área restrita', k: /site|pagina|portal|area restrita|divulg|app|aplicativ/, h: s => `<div class="bub" style="border-radius:10px"><b>Área do ${PW[s]}</b><br>Documentos, pagamentos e avisos</div>` + li('Dúvida resolvida sem ligar', 'Abrir', '', 'Aberta') },
@@ -27,7 +28,7 @@ const MOD = {
 };
 const DEF = { clinica: ['agenda', 'lembrete', 'relatorio', 'financeiro'], homecare: ['rota', 'prontuario', 'prazos', 'relatorio'], entidade: ['cadastro', 'votacao', 'financeiro', 'site'], outra: ['painel', 'cadastro', 'lembrete', 'financeiro'] };
 const TIT = { clinica: 'Sua clínica hoje', homecare: 'Seu home care hoje', entidade: 'Sua entidade hoje', outra: 'Sua operação hoje' };
-const SHP = { agenda: 'cal', lembrete: 'chat', prontuario: 'wave', relatorio: 'doc', prazos: 'cal', financeiro: 'bars', rota: 'pin', cadastro: 'doc', votacao: 'vote', equipe: 'net', site: 'chat', painel: 'bars' };
+const SHP = { agenda: 'cal', lembrete: 'chat', prontuario: 'wave', relatorio: 'doc', prazos: 'cal', financeiro: 'bars', rota: 'pin', cadastro: 'doc', votacao: 'vote', clube: 'net', equipe: 'net', site: 'chat', painel: 'bars' };
 
 /* ---------- Por dentro do sistema: dados, código e testes ---------- */
 const TB = {
@@ -35,6 +36,7 @@ const TB = {
   prontuario: { registros: ['pessoa_id>pessoas', 'equipe_id>equipe', 'texto:text', 'origem:text'] }, relatorio: { relatorios: ['pessoa_id>pessoas', 'texto:text', 'situacao:text', 'revisado_por>equipe'] },
   prazos: { prazos: ['pessoa_id>pessoas', 'descricao:text', 'vence_em:date', 'situacao:text'] }, financeiro: { cobrancas: ['pessoa_id>pessoas', 'valor:numeric(12,2)', 'vence_em:date', 'pago_em:date'] },
   rota: { visitas: ['pessoa_id>pessoas', 'equipe_id>equipe', 'latitude:numeric(9,6)', 'longitude:numeric(9,6)'] }, cadastro: { solicitacoes: ['pessoa_id>pessoas', 'dados:jsonb', 'situacao:text'] },
+  clube: { parceiros: ['nome:text', 'categoria:text', 'ativo:boolean'], cupons: ['parceiro_id>parceiros', 'codigo:text', 'vence_em:date'] },
   votacao: { votacoes: ['titulo:text', 'encerra_em:timestamptz'], votos: ['votacao_id>votacoes', 'pessoa_id>pessoas', 'opcao:text'] }, equipe: { acessos: ['equipe_id>equipe', 'recurso:text', 'permissao:text'] },
   site: { paginas: ['titulo:text', 'conteudo:text', 'publicada:boolean'] }, painel: {}
 };
@@ -265,6 +267,32 @@ $('#tw').innerHTML = TEC.map((t, i) => `<button aria-pressed="${!i}" data-i="${i
 const TS = ['doc', 'cal', 'wave', 'chat', 'pin', 'check', 'vote', 'check', 's'];
 $('#tw').onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('#tw button').forEach(o => o.setAttribute('aria-pressed', o === b)); $('#tx').textContent = TEC[b.dataset.i][1]; place(TS[b.dataset.i], .62); };
 
+/* ---------- Clube de descontos: só nomes, em texto. Atualize aqui quando um parceiro entrar ou sair. ---------- */
+const CLUBE = [
+  ['Sindicatos', 1, 'Cinemark:Lazer|Bluefit:Academia|Farmácia Pague Menos:Farmácia|Decolar:Viagem|Nike:Esporte|Faculdade Unyleya:Estudo|Movida:Carro|Rio Quente Resorts:Viagem|Samsung:Casa|Sabin:Saúde|Domino’s Pizza:Comida|CNA:Estudo|Vivara:Moda|Academia Evolve:Academia|Bali Park:Lazer'],
+  ['Barthel', -1, 'Walita:Casa|DeÔnibus:Viagem|Brinox:Casa|Cirúrgica Sinete:Saúde|Lojão dos Esportes:Esporte|Kidy Calçados:Moda|Óticas Foto Paulo:Saúde|Sem Parar:Carro|Vapza:Comida|Cama In Box:Casa|Camisaria Colombo:Moda|Pneu Store:Carro|Casa do Fitness:Esporte|Vinícola Jolimont:Comida|Legale:Estudo|NutriBullet:Casa'],
+  ['Sindicatos', 1, 'Casas Bahia:Casa|Farmácia Nissei:Farmácia|Sam’s Club:Comida|Grupo Diroma:Viagem|Fisk:Estudo|Exame Medicina Diagnóstica:Saúde|Baratão Combustíveis:Carro|Clube Bancorbrás:Viagem|Cruzeiro do Sul Educacional:Estudo|Citocenter:Saúde|KNN:Estudo|Drogaria do Povo Trabalhador:Farmácia|Skill Goiânia:Estudo|Laboratório Santa Maria:Saúde|Atalaia:Saúde']
+];
+(() => {
+  const sec = $('#clube'), box = $('#cr'), card = $('#cc'), nm = $('#ccn'), ct = $('#ccc'), sy = $('#ccs'); let filtro = '', on = false, run = !calm, raf = 0, last = 0, ys = scrollY, v = 0, cur = null, mx = 0, my = 0, rx = 0, ry = 0, tr = 0;
+  box.innerHTML = CLUBE.map((l, i) => { const h = l[2].split('|').map(x => { const [n, c] = x.split(':'); return `<span data-n="${esc(n)}" data-c="${c}" data-s="${l[0]}">${esc(n)}</span>`; }).join(''); return `<div class="cl"><div>${h}</div><div aria-hidden="true">${h}</div></div>`; }).join('');
+  const L = $$('.cl', box).map((e, i) => ({ e, d: CLUBE[i][1], x: 0, w: 0, s: $$('span', e), p: [] })), cats = [...new Set(CLUBE.flatMap(l => l[2].split('|').map(x => x.split(':')[1])))].sort();
+  $('#cf').innerHTML = `<button aria-pressed="true" data-c="">Tudo</button>` + cats.map(c => `<button aria-pressed="false" data-c="${c}">${c}</button>`).join('');
+  const med = () => { L.forEach(l => { l.w = l.e.firstElementChild.offsetWidth; l.p = l.s.map(s => s.offsetLeft + s.offsetWidth / 2); if (!l.x) l.x = l.d > 0 ? -l.w * .3 : -l.w * .6; }); pinta3(0); };
+  const mostra3 = s => { if (s === cur) return; cur?.classList.remove('on'); cur = s; s.classList.add('on'); nm.textContent = s.dataset.n; ct.textContent = s.dataset.c; sy.textContent = s.dataset.s === 'Barthel' ? 'No clube do Barthel' : 'No clube do sistema de sindicatos'; nm.style.animation = 'none'; void nm.offsetWidth; nm.style.animation = ''; };
+  const pinta3 = dt => {
+    v += ((scrollY - ys) * 9 - v) * .12; ys = scrollY; const W = box.clientWidth;
+    L.forEach(l => { l.x += l.d * -(46 + Math.min(700, Math.abs(v))) * dt; if (!l.w) return; while (l.x <= -l.w) l.x += l.w; while (l.x > 0) l.x -= l.w; l.e.style.transform = `translate3d(${l.x}px,0,0)`; });
+    tr -= dt; if (tr <= 0) { tr = .7; let b = null, bd = 1e9; L.forEach((l, i) => l.s.forEach((s, j) => { if (filtro && s.dataset.c !== filtro) return; const d = Math.abs(l.x + l.p[j] - W / 2) + (i === 1 ? 0 : 60); if (d < bd) { bd = d; b = s; } })); if (b) mostra3(b); }
+    rx += (my * -9 - rx) * .08; ry += (mx * 13 - ry) * .08; card.style.transform = `translate(-50%,${mob ? 0 : -50}%) rotateX(${rx}deg) rotateY(${ry}deg) rotate(-4deg)`;
+  };
+  const fr = n => { raf = 0; const dt = Math.min(.05, (n - last) / 1000); last = n; pinta3(run ? dt : 0); if (on && run && !document.hidden) raf = requestAnimationFrame(fr); }, ir = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(fr); } };
+  const pp = () => { $('#cp2').textContent = run ? 'Pausar nomes' : 'Rodar nomes'; }; $('#cp2').onclick = () => { run = !run; pp(); ir(); }; pp();
+  $('#cf').onclick = e => { const b = e.target.closest('button'); if (!b) return; filtro = b.dataset.c; $$('#cf button').forEach(x => x.setAttribute('aria-pressed', x === b)); $$('span', box).forEach(s => s.classList.toggle('of', !!filtro && s.dataset.c !== filtro)); tr = 0; ir(); };
+  sec.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { const r = sec.getBoundingClientRect(); mx = (e.clientX - r.left) / r.width * 2 - 1; my = (e.clientY - r.top) / r.height * 2 - 1; } }, { passive: true });
+  new IntersectionObserver(e => { on = e[0].isIntersecting; if (on) { ys = scrollY; ir(); } }, { rootMargin: '8%' }).observe(sec); addEventListener('resize', med); document.addEventListener('visibilitychange', () => on && ir()); document.fonts.ready.then(med); med();
+})();
+
 /* ---------- Quem somos, visão, documentos, dúvidas e menu ---------- */
 $('#qs').innerHTML = $('#qs').textContent.split(' ').map(w => `<span>${w}</span>`).join(' ');
 const qw = $$('#qs span'), acende = () => { const r = $('#qs').getBoundingClientRect(), k = calm ? 1 : (innerHeight * .86 - r.top) / (r.height + innerHeight * .28); qw.forEach((e, i) => e.classList.toggle('on', i / qw.length < k)); }; addEventListener('scroll', acende, { passive: true }); acende();
@@ -293,14 +321,15 @@ const pergunta = async q => {
 };
 $('#df').onsubmit = e => { e.preventDefault(); const v = $('#q7').value; $('#q7').value = ''; pergunta(v); }; $('#dc').onclick = e => { const b = e.target.closest('button'); if (b) pergunta(b.textContent); };
 
-const PG = ['Quanto custa?', 'Os dados ficam seguros?', 'Precisa instalar alguma coisa?', 'E se a IA errar?', 'Dá para testar antes?', 'Já uso outro sistema. Preciso trocar tudo?', 'Como falo com vocês?'], PI = [0, 1, 2, 3, 4, 7, 6];
+FAQ.push([/desconto|clube|cupom|parceir/, 'O clube já funciona no sistema de sindicatos, para filiados, e no Barthel, para quem usa o sistema. No Domiclin está em preparação. As ofertas e as regras são de cada loja.']);
+const PG = ['Como funciona o clube de descontos?', 'Quanto custa?', 'Os dados ficam seguros?', 'Precisa instalar alguma coisa?', 'E se a IA errar?', 'Dá para testar antes?', 'Já uso outro sistema. Preciso trocar tudo?', 'Como falo com vocês?'], PI = [FAQ.length - 1, 0, 1, 2, 3, 4, 7, 6];
 $('#dq').innerHTML = PG.map((q, i) => `<details name="dv"><summary>${q}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></summary><p>${FAQ[PI[i]][1]}</p></details>`).join('');
 
-const mn = $('#mn'), MP = [['Início', '#hero'], ['Quem somos', '#empresa'], ['Visão e valores', '#visao'], ['Sistemas', '#sistemas'], ['Documentos', '#docs'], ['Dúvidas', '#duvidas'], ['Pedir demonstração', '#pedido']];
+const mn = $('#mn'), MP = [['Início', '#hero'], ['Quem somos', '#empresa'], ['Visão e valores', '#visao'], ['Sistemas', '#sistemas'], ['Clube de descontos', '#clube'], ['Documentos', '#docs'], ['Dúvidas', '#duvidas'], ['Pedir demonstração', '#pedido']];
 $('#mp').innerHTML = MP.map((m, i) => `<a href="${m[1]}" style="--i:${i}"><span>${m[0]}</span></a>`).join(''); $('#m5').innerHTML = SY.map((y, i) => `<button data-i="${i}">${y.n}</button>`).join('');
 const vai = h => { mn.close(); const e = $(h); e.scrollIntoView({ behavior: 'instant' }); }; $('#mb').onclick = () => { mn.showModal(); mn.scrollTop = 0; document.documentElement.style.overflow = 'hidden'; }; $('#mf').onclick = () => mn.close(); mn.addEventListener('close', () => { document.documentElement.style.overflow = ''; });
 mn.addEventListener('click', e => { const a = e.target.closest('a'); if (a) { e.preventDefault(); vai(a.getAttribute('href')); } }); $('#m5').onclick = e => { const b = e.target.closest('button'); if (b) { vai('#sistemas'); sis.foco(+b.dataset.i); } }; $('#mv').onclick = () => { mn.close(); filme('geral'); };
-const IR = [[/quem|empresa|equipe|historia|sobre/, '#empresa'], [/missao|visao|valor(es)?\b/, '#visao'], [/privacid|site guarda/, 3], [/lgpd|dados|protec/, 1], [/acessib|deficien/, 4], [/projeto|etapa|prazo/, 2], [/inteligencia|\bia\b/, 0], [/document|termo|politic/, '#docs'], [/preco|custa|duvida|pergunta|instal/, '#duvidas'], [/contato|demonstra|orcamento|falar|telefone|whats/, '#pedido'], [/codigo|produz|como faz/, '#fab'], [/ficha|papel|formul/, '#papel'], [/tecnolog|gps|qr/, '#tec']];
+const IR = [[/desconto|clube|parceir|cupom/, '#clube'], [/quem|empresa|equipe|historia|sobre/, '#empresa'], [/missao|visao|valor(es)?\b/, '#visao'], [/privacid|site guarda/, 3], [/lgpd|dados|protec/, 1], [/acessib|deficien/, 4], [/projeto|etapa|prazo/, 2], [/inteligencia|\bia\b/, 0], [/document|termo|politic/, '#docs'], [/preco|custa|duvida|pergunta|instal/, '#duvidas'], [/contato|demonstra|orcamento|falar|telefone|whats/, '#pedido'], [/codigo|produz|como faz/, '#fab'], [/ficha|papel|formul/, '#papel'], [/tecnolog|gps|qr/, '#tec']];
 $('#mw').onsubmit = e => { e.preventDefault(); const i = $('#q6'), v = i.value.trim(); if (!v) return; i.value = ''; const x = nrm(v), s = SY.findIndex(y => x.includes(nrm(y.n))), r = IR.find(q => q[0].test(x)); if (s >= 0) { vai('#sistemas'); sis.foco(s); } else if (r) { if (typeof r[1] === 'number') { vai('#docs'); abreDoc(r[1]); } else vai(r[1]); } else { vai('#hero'); ask(v); } };
 
 /* ---------- Papel vira formulário ---------- */
